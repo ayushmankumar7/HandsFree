@@ -22,12 +22,14 @@ def _add_cuda_dll_dirs():
     except Exception:
         pass
     roots.append(os.path.join(sys.prefix, "Lib", "site-packages"))
-    for root in roots:
-        for d in glob.glob(os.path.join(root, "nvidia", "*", "bin")):
-            try:
-                os.add_dll_directory(d)
-            except OSError:
-                pass
+    from . import gpu
+    dirs = [d for root in roots for d in glob.glob(os.path.join(root, "nvidia", "*", "bin"))]
+    for d in dirs + gpu.dll_dirs():  # pip-installed, or downloaded by the app
+        try:
+            os.add_dll_directory(d)
+        except OSError:
+            pass
+        if d not in os.environ.get("PATH", ""):
             os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
 
 
@@ -40,9 +42,22 @@ class Engine:
         self.error = None
         self.ready = threading.Event()
         self._lock = threading.Lock()
+        self.loading = False
+
+    def reload_async(self):
+        """Load again (e.g. after GPU libraries were installed). The current
+        model keeps working until the new one is ready."""
+        self.load_async()
 
     def load_async(self):
-        threading.Thread(target=self._load, daemon=True, name="whisper-load").start()
+        self.loading = True
+        threading.Thread(target=self._load_guarded, daemon=True, name="whisper-load").start()
+
+    def _load_guarded(self):
+        try:
+            self._load()
+        finally:
+            self.loading = False
 
     def _load(self):
         try:
@@ -71,7 +86,8 @@ class Engine:
                     model = WhisperModel(name, device=device, compute_type=compute)
                     # Warm up: surfaces missing CUDA libraries now, not mid-dictation.
                     list(model.transcribe(np.zeros(16000, dtype=np.float32), beam_size=1)[0])
-                    self.model, self.device, self.model_name = model, device, name
+                    with self._lock:
+                        self.model, self.device, self.model_name = model, device, name
                     log.info("Model ready: %s on %s", name, device)
                     self.ready.set()
                     return
@@ -81,7 +97,8 @@ class Engine:
             raise last_err
         except Exception as e:
             log.exception("Model failed to load")
-            self.error = str(e)
+            if self.model is None:
+                self.error = str(e)
             self.ready.set()
 
     def transcribe(self, audio, final):

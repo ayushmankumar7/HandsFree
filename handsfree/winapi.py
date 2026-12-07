@@ -6,6 +6,8 @@ import winreg
 
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
+kernel32.CreateMutexW.restype = wt.HANDLE
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
 
 user32.GetForegroundWindow.restype = wt.HWND
 user32.SetForegroundWindow.argtypes = [wt.HWND]
@@ -94,8 +96,19 @@ def single_instance(name):
     """Return a handle if this is the only running copy, else None."""
     handle = kernel32.CreateMutexW(None, False, name)
     if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        kernel32.CloseHandle(handle)
         return None
     return handle
+
+
+def relaunch_command():
+    """Command line that starts this app again (frozen exe or source checkout)."""
+    import os
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    launcher = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "HandsFree.pyw")
+    return [pythonw, launcher]
 
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"

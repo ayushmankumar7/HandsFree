@@ -14,9 +14,11 @@ Powered by [Whisper](https://github.com/SYSTRAN/faster-whisper), running **100% 
 [![Whisper](https://img.shields.io/badge/Speech-Whisper-8A2BE2)](https://github.com/SYSTRAN/faster-whisper)
 [![Offline](https://img.shields.io/badge/Privacy-100%25%20offline-2ea44f)](#-privacy)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/ayushmankumar7/HandsFree?color=8A2BE2)](https://github.com/ayushmankumar7/HandsFree/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/ayushmankumar7/HandsFree/total?color=2ea44f)](https://github.com/ayushmankumar7/HandsFree/releases)
 [![Stars](https://img.shields.io/github/stars/ayushmankumar7/HandsFree?style=social)](https://github.com/ayushmankumar7/HandsFree/stargazers)
 
-**[🎙️ Try it live in your browser](https://ayushmankumar7.github.io/HandsFree/)** · **[⬇ Install](#-install)** · **[⚙ Settings](#-settings)**
+**[⬇ Download for Windows](https://github.com/ayushmankumar7/HandsFree/releases/latest)** · **[🎙️ Try it in your browser](https://ayushmankumar7.github.io/HandsFree/)** · **[📖 Install guide](#-install)** · **[⚙ Settings](#-settings)**
 
 <br>
 
@@ -55,7 +57,23 @@ all of Windows**:
 
 ## ⬇ Install
 
-> **Requirements:** Windows 10/11, [Python 3.10+](https://www.python.org/downloads/) (tick *"Add python.exe to PATH"*), and a microphone.
+### Option 1: the installer (recommended, no Python needed)
+
+1. Download **[HandsFree-Setup.exe](https://github.com/ayushmankumar7/HandsFree/releases/latest)** from the latest release.
+2. Run it. It installs in seconds, needs no admin rights, and starts in your system tray.
+3. Click into any text box and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>.
+
+> **Have an NVIDIA GPU?** Right-click the tray orb → **⚡ Enable GPU acceleration**. HandsFree downloads NVIDIA's
+> libraries once (~1 GB) and switches to near-instant transcription with a more accurate model.
+
+The first launch downloads the speech model (~150 MB on CPU, ~500 MB on GPU), and after that it works fully offline.
+Windows SmartScreen may warn about a new, unsigned app: click **More info → Run anyway**.
+
+Prefer no installer? Grab **HandsFree-portable.zip** from the [release](https://github.com/ayushmankumar7/HandsFree/releases/latest), unzip it and run `HandsFree.exe`.
+
+### Option 2: from source
+
+Requires [Python 3.10+](https://www.python.org/downloads/) (tick *"Add python.exe to PATH"*).
 
 ```bash
 git clone https://github.com/ayushmankumar7/HandsFree.git
@@ -63,15 +81,22 @@ cd HandsFree
 install.bat
 ```
 
-Or [download the ZIP](https://github.com/ayushmankumar7/HandsFree/archive/refs/heads/main.zip), unzip it and
-**double-click `install.bat`**. The installer:
+`install.bat` creates a private Python environment, installs everything (plus GPU libraries if it finds an
+NVIDIA card), adds HandsFree to the Start menu and to startup, and launches it.
 
-1. creates a private Python environment (it doesn't touch your system Python),
-2. installs everything, plus GPU acceleration if it finds an NVIDIA card,
-3. adds **HandsFree** to the Start menu and starts it with Windows,
-4. launches it. Look for the orb in your system tray.
+<details>
+<summary><b>Build the installer yourself</b></summary>
 
-The first launch downloads the speech model (about 500 MB), and after that it works fully offline.
+Install [Inno Setup 6](https://jrsoftware.org/isdl.php), then:
+
+```bash
+.venv\Scripts\pip install pyinstaller
+packaging\build_release.bat
+```
+
+This produces `dist\HandsFree-Setup-<version>.exe` and a portable zip. The NVIDIA libraries are never bundled;
+the app downloads them on demand.
+</details>
 
 ## 🎙️ Use
 
@@ -131,12 +156,14 @@ flowchart LR
 
 ```
 HandsFree.pyw          launcher (no console window)
-install.bat            one-click installer · uninstall.bat
+install.bat            install from source · uninstall.bat
+packaging/             PyInstaller spec, Inno Setup script, build_release.bat
 handsfree/
   app.py               state machine, hotkeys, tray, typing into apps
   overlay.py           layered-window bubble with faded text
   orb.py               the animated orb and its particles (numpy)
   engine.py            Whisper loading (GPU → CPU fallback) and transcription
+  gpu.py               on-demand download of NVIDIA libraries for the installer build
   audio.py             microphone capture and silence detection
   winapi.py            Win32 helpers: caret, focus, autostart
 docs/                  landing page (GitHub Pages) and assets
@@ -176,7 +203,7 @@ Tray icon → **Open log** (`%APPDATA%\HandsFree\handsfree.log`).
 
 ## 🗺️ Roadmap
 
-- [ ] One-file `.exe` installer (no Python needed)
+- [x] Windows installer, no Python needed ([releases](https://github.com/ayushmankumar7/HandsFree/releases/latest))
 - [ ] Voice commands: "new line", "delete that", "send"
 - [ ] AI clean-up mode: fix grammar and filler words before typing
 - [ ] macOS and Linux support

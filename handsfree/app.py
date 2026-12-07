@@ -15,7 +15,7 @@ import tkinter as tk
 import keyboard
 import pystray
 
-from . import config, orb, winapi
+from . import __version__, config, gpu, orb, winapi
 from .audio import Recorder
 from .engine import Engine
 from .overlay import Overlay
@@ -57,6 +57,8 @@ class App:
         self._hotkey_pressed_at = 0.0
         self._info_job = None
         self.icon = None
+        self.gpu_offer = False
+        self.gpu_status = None
 
     # ---- plumbing ----------------------------------------------------------
     def call(self, fn, *args):
@@ -88,7 +90,10 @@ class App:
             return
         if self.engine.error:
             self.flash("error", "Speech model failed to load. See the log (tray menu).", 6000)
+        self.gpu_offer = (self.engine.device == "cpu" and self.cfg.get("device") != "cpu"
+                          and not gpu.libraries_installed() and gpu.gpu_present())
         self._refresh_tray()
+        self._welcome()
         if self.state == PROCESSING:  # someone talked before the model was ready
             self._finish_when_ready()
 
@@ -363,6 +368,8 @@ class App:
 
     # ---- tray --------------------------------------------------------------
     def _status_text(self, _item=None):
+        if self.gpu_status:
+            return self.gpu_status
         if not self.engine.ready.is_set():
             return "Loading speech model…"
         if self.engine.error:
@@ -375,6 +382,9 @@ class App:
         menu = pystray.Menu(
             pystray.MenuItem(self._status_text, None, enabled=False),
             pystray.MenuItem(f"Dictate: {hk} (tap, or hold to talk)", None, enabled=False),
+            pystray.MenuItem("⚡ Enable GPU acceleration (NVIDIA, ~1 GB download)",
+                             lambda: self.call(self._install_gpu),
+                             visible=lambda item: self.gpu_offer and not self.gpu_status),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Preview first (Enter to insert)", lambda: self.call(self._set_mode, "preview"),
                              checked=is_mode("preview"), radio=True),
@@ -386,7 +396,7 @@ class App:
             pystray.MenuItem("Open settings", lambda: os.startfile(config.CONFIG_PATH)),
             pystray.MenuItem("Open log", lambda: os.startfile(config.LOG_PATH)),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Quit HandsFree", lambda: self.call(self.quit)),
+            pystray.MenuItem(f"Quit HandsFree {__version__}", lambda: self.call(self.quit)),
         )
         self.icon = pystray.Icon(config.APP_NAME, orb_icon(IDLE), "HandsFree", menu)
         self.icon.run_detached()
@@ -394,6 +404,64 @@ class App:
     def _refresh_tray(self):
         if self.icon:
             self.icon.update_menu()
+
+    def _welcome(self):
+        if self.cfg.get("welcomed") or not self.icon:
+            return
+        self.cfg["welcomed"] = True
+        config.save(self.cfg)
+        hk = self.cfg["hotkey"].replace("+", " + ").title()
+        msg = f"Click into any text box and press {hk} to start talking."
+        if self.gpu_offer:
+            msg += " Tip: right-click the tray orb to enable GPU acceleration."
+        try:
+            self.icon.notify(msg, "HandsFree is ready")
+        except Exception:
+            pass
+
+    def _install_gpu(self):
+        if self.gpu_status:
+            return
+        self.gpu_status = "Preparing GPU download…"
+        self._refresh_tray()
+
+        def progress(fraction, message):
+            self.gpu_status = message
+            if self.icon:
+                self.icon.title = f"HandsFree: {message}"
+
+        def work():
+            try:
+                gpu.install(progress)
+                self.call(self._gpu_installed)
+            except Exception as e:
+                log.exception("GPU install failed")
+                self.call(self._gpu_failed, str(e))
+
+        threading.Thread(target=work, daemon=True, name="gpu-install").start()
+
+    def _gpu_installed(self):
+        # CUDA can't be re-initialised reliably in a process where it already
+        # failed to load, so start a fresh copy of the app, which uses the GPU.
+        log.info("GPU libraries installed; restarting")
+        if self.icon:
+            try:
+                self.icon.notify("Restarting HandsFree to switch to your GPU…", "GPU acceleration installed")
+            except Exception:
+                pass
+        import subprocess
+        subprocess.Popen(winapi.relaunch_command() + ["--restart"], close_fds=True)
+        self.root.after(800, self.quit)
+
+    def _gpu_failed(self, err):
+        self.gpu_status = None
+        self._refresh_tray()
+        if self.icon:
+            try:
+                self.icon.notify("Couldn't download GPU acceleration. Check your internet and try again.",
+                                 "HandsFree")
+            except Exception:
+                pass
 
     def _set_mode(self, mode):
         self.cfg["insert_mode"] = mode
@@ -427,7 +495,12 @@ def main():
         sys.stderr = open(config.LOG_PATH, "a", encoding="utf-8")
 
     winapi.set_dpi_aware()
-    if not winapi.single_instance("Global\\HandsFreeDictation"):
+    # After a restart, wait for the old copy to exit before taking over.
+    for _ in range(40 if "--restart" in sys.argv else 1):
+        if winapi.single_instance("Global\\HandsFreeDictation"):
+            break
+        time.sleep(0.25)
+    else:
         return  # already running in the tray
     log.info("Starting HandsFree")
     App().run()
