@@ -1,0 +1,3 @@
+# NVIDIA runtime libraries so Whisper can use the GPU (installed only if an NVIDIA GPU is found)
+nvidia-cublas-cu12
+nvidia-cudnn-cu12

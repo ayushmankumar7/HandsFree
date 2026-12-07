@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HandsFree: voice typing for every text box on Windows</title>
+<meta name="description" content="Talk into any text box on Windows. See your words appear as faded text, press Enter to type them. Powered by Whisper, runs 100% offline.">
+<meta property="og:title" content="HandsFree: voice typing for every text box">
+<meta property="og:description" content="Talk. Watch it appear. Press Enter. Local Whisper, any app, free and open source.">
+<meta property="og:image" content="https://ayushmankumar7.github.io/HandsFree/assets/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/logo-128.png">
+<style>
+  :root { --bg:#07070c; --fg:#eef0f7; --dim:#9a9db0; --faint:#6c6f82; --card:#12131a; --line:rgba(255,255,255,.08); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif; }
+  a { color:#b9a6ff; }
+  #stars { position:fixed; inset:0; z-index:0; pointer-events:none; }
+  main { position:relative; z-index:1; max-width:1080px; margin:0 auto; padding:0 24px 80px; }
+  nav { display:flex; align-items:center; gap:12px; padding:22px 0; }
+  nav img { width:30px; height:30px; }
+  nav b { font-size:18px; letter-spacing:.2px; }
+  nav .sp { flex:1; }
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:11px 20px; border-radius:999px; text-decoration:none;
+         font-weight:600; color:var(--fg); border:1px solid var(--line); background:rgba(255,255,255,.04); cursor:pointer; font-size:15px; }
+  .btn.primary { background:linear-gradient(135deg,#7c5cff,#d14fd0); border:0; color:#fff; box-shadow:0 8px 30px rgba(160,80,255,.35); }
+  .btn:hover { filter:brightness(1.12); }
+  .hero { display:grid; grid-template-columns:1.05fr 1fr; gap:24px; align-items:center; min-height:540px; }
+  h1 { font-size:clamp(40px,6vw,68px); line-height:1.05; margin:0 0 16px; letter-spacing:-1.5px; }
+  h1 span { background:linear-gradient(90deg,#7fd8ff,#c58bff,#ff7fb0); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lead { color:var(--dim); font-size:19px; max-width:520px; margin:0 0 28px; }
+  .cta { display:flex; gap:12px; flex-wrap:wrap; }
+  .orbwrap { position:relative; display:flex; justify-content:center; }
+  #orb { width:min(460px,90vw); height:min(460px,90vw); cursor:pointer; }
+  .orbhint { position:absolute; bottom:6px; width:100%; text-align:center; color:var(--faint); font-size:13px; }
+  section { margin-top:90px; }
+  h2 { font-size:34px; letter-spacing:-.6px; margin:0 0 8px; }
+  .sub { color:var(--dim); margin:0 0 28px; }
+  /* try-it demo */
+  .demo { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:22px; position:relative; }
+  .compose { background:#fff; color:#1f2329; border-radius:12px; overflow:hidden; }
+  .compose .hd { background:#f3f4f7; padding:10px 16px; font-weight:600; font-size:14px; }
+  .compose .row { padding:8px 16px; border-bottom:1px solid #eceef2; font-size:14px; color:#1f2329; }
+  .compose .row i { color:#8a9099; font-style:normal; display:inline-block; width:70px; }
+  #body { width:100%; min-height:170px; border:0; outline:0; resize:vertical; padding:14px 16px; font:16px/1.6 "Segoe UI",system-ui,sans-serif; color:#1f2329; }
+  .bubble { position:absolute; left:40px; top:200px; display:none; align-items:center; gap:0; pointer-events:auto; }
+  .bubble canvas { width:96px; height:96px; margin-right:-18px; position:relative; z-index:2; }
+  .bubble .card { background:#16171d; border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:12px 18px 12px 26px; max-width:560px;
+                  box-shadow:0 12px 30px rgba(0,0,0,.35); cursor:pointer; }
+  .bubble .txt { color:#9497a6; font-size:16px; }
+  .bubble .txt.final { color:#d6d8e0; }
+  .bubble .hint { color:#6c6f7a; font-size:12px; margin-top:4px; }
+  .demo .bar { display:flex; gap:10px; align-items:center; margin-top:16px; flex-wrap:wrap; }
+  .demo .bar small { color:var(--faint); }
+  kbd { background:#20212a; border:1px solid #33343f; border-bottom-width:2px; border-radius:6px; padding:1px 7px; font:12px Consolas,monospace; color:#d8daea; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  .feat { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }
+  .feat h3 { margin:6px 0 6px; font-size:18px; }
+  .feat p { margin:0; color:var(--dim); font-size:15px; }
+  .feat .ic { font-size:24px; }
+  .gif { width:100%; border-radius:16px; border:1px solid var(--line); display:block; }
+  ol.steps { counter-reset:s; list-style:none; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  ol.steps li { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; counter-increment:s; }
+  ol.steps li::before { content:counter(s); display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%;
+                         background:linear-gradient(135deg,#7c5cff,#d14fd0); font-weight:700; margin-bottom:10px; }
+  code { background:#1a1b23; border:1px solid var(--line); border-radius:6px; padding:1px 6px; font:13px Consolas,monospace; }
+  footer { margin-top:90px; color:var(--faint); text-align:center; font-size:14px; }
+  @media (max-width:820px) { .hero { grid-template-columns:1fr; text-align:center; } .lead { margin:0 auto 28px; } .cta { justify-content:center; }
+    .grid, ol.steps { grid-template-columns:1fr; } .bubble { left:10px; } }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<main>
+  <nav>
+    <img src="assets/logo-128.png" alt="">
+    <b>HandsFree</b>
+    <span class="sp"></span>
+    <a class="btn" href="https://github.com/ayushmankumar7/HandsFree">★ Star on GitHub</a>
+  </nav>
+
+  <div class="hero">
+    <div>
+      <h1>Talk.<br><span>Watch it appear.</span><br>Press Enter.</h1>
+      <p class="lead">Voice typing for <b>every</b> text box on Windows: email, forms, chat, documents. Powered by Whisper,
+        running 100% on your own PC. No account, no cloud, no keyboard required.</p>
+      <div class="cta">
+        <a class="btn primary" href="#try">🎙️ Try it in your browser</a>
+        <a class="btn" href="https://github.com/ayushmankumar7/HandsFree#-install">⬇ Install for Windows</a>
+      </div>
+    </div>
+    <div class="orbwrap">
+      <canvas id="orb" width="920" height="920" title="Click to make the orb listen to your microphone"></canvas>
+      <div class="orbhint" id="orbhint">Click the orb, then say something</div>
+    </div>
+  </div>
+
+  <section id="try">
+    <h2>Try it right here</h2>
+    <p class="sub">This is how HandsFree feels in any app. Click into the message, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>
+      (or the button), and talk. Your words appear faded; press <kbd>Enter</kbd> to drop them in. <kbd>Esc</kbd> throws them away.</p>
+    <div class="demo" id="demo">
+      <div class="compose">
+        <div class="hd">New message</div>
+        <div class="row"><i>To</i>team@example.com</div>
+        <div class="row"><i>Subject</i>Quick update</div>
+        <textarea id="body" placeholder="Click here, then press Ctrl + Shift + Space and start talking…">Hi everyone,
+
+</textarea>
+      </div>
+      <div class="bubble" id="bubble">
+        <canvas id="miniorb" width="192" height="192"></canvas>
+        <div class="card" id="card">
+          <div class="txt" id="btxt">Listening…</div>
+          <div class="hint" id="bhint">Speak now · Enter: insert · Esc: cancel</div>
+        </div>
+      </div>
+      <div class="bar">
+        <button class="btn primary" id="talk">🎙️ Start talking</button>
+        <small id="note">Uses your browser's speech recognition (Chrome/Edge) for this demo. The Windows app uses Whisper, fully offline.</small>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The real thing, on Windows</h2>
+    <p class="sub">The orb follows your text cursor in any app and swells and sparks as you speak.</p>
+    <img class="gif" src="assets/demo.gif" alt="HandsFree dictating into an email window">
+  </section>
+
+  <section>
+    <h2>Why people switch to HandsFree</h2>
+    <p class="sub">Built so it never gets in your way.</p>
+    <div class="grid">
+      <div class="feat"><div class="ic">🪟</div><h3>Works everywhere</h3><p>Gmail, Outlook, Google Forms, Word, Slack, WhatsApp, VS Code, any text box at all.</p></div>
+      <div class="feat"><div class="ic">🔒</div><h3>Private by design</h3><p>Whisper runs on your machine. Your voice never leaves your PC, and there's no account.</p></div>
+      <div class="feat"><div class="ic">⚡</div><h3>Instant on a GPU</h3><p>About 60 ms to transcribe 8 seconds of speech on an RTX card. It also runs on the CPU.</p></div>
+      <div class="feat"><div class="ic">👻</div><h3>Preview before typing</h3><p>Faded live text shows exactly what will be typed. Enter to accept, Esc to discard.</p></div>
+      <div class="feat"><div class="ic">🙌</div><h3>Truly hands-free</h3><p>Stops by itself when you pause. Turn on auto-insert and you never touch the keyboard.</p></div>
+      <div class="feat"><div class="ic">🌍</div><h3>99 languages</h3><p>Switch to a multilingual model for Hindi, Spanish, German and more, with auto-detect.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Install in a minute</h2>
+    <ol class="steps">
+      <li><b>Get Python 3.10+</b><br><span style="color:var(--dim)">from python.org (tick "Add to PATH").</span></li>
+      <li><b>Download HandsFree</b><br><span style="color:var(--dim)"><a href="https://github.com/ayushmankumar7/HandsFree/archive/refs/heads/main.zip">ZIP</a> or <code>git clone</code>, then double-click <code>install.bat</code>.</span></li>
+      <li><b>Press Ctrl + Shift + Space</b><br><span style="color:var(--dim)">in any text box and start talking. That's it.</span></li>
+    </ol>
+  </section>
+
+  <footer>Made with ♥ by <a href="https://github.com/ayushmankumar7">Ayushman Kumar</a> · MIT licensed · Powered by
+    <a href="https://github.com/SYSTRAN/faster-whisper">faster-whisper</a></footer>
+</main>
+
+<script>
+// ---------- background stars ----------
+(() => {
+  const c = document.getElementById("stars"), x = c.getContext("2d");
+  let stars = [];
+  function size() {
+    c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+    stars = Array.from({length: 160}, () => ({x: Math.random() * c.width, y: Math.random() * c.height,
+      r: Math.random() * 1.2 * devicePixelRatio + .2, p: Math.random() * 6.28}));
+  }
+  size(); addEventListener("resize", size);
+  (function tick(t) {
+    x.clearRect(0, 0, c.width, c.height);
+    const g = x.createRadialGradient(c.width * .75, c.height * .25, 0, c.width * .75, c.height * .25, c.width * .7);
+    g.addColorStop(0, "rgba(110,60,200,.20)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+    for (const s of stars) {
+      x.globalAlpha = .35 + .35 * Math.sin(t / 900 + s.p);
+      x.fillStyle = "#cfd3ff"; x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.28); x.fill();
+    }
+    x.globalAlpha = 1; requestAnimationFrame(tick);
+  })(0);
+})();
+
+// ---------- the orb (a JS port of handsfree/orb.py) ----------
+const PALETTES = {
+  listening: ["#1accff", "#f240e6", "#734dff", "#ff738c"],
+  processing: ["#ffb340", "#f24dcc", "#5999ff", "#ff804d"],
+  preview: ["#33f2bf", "#3399ff", "#8c66ff", "#59ffd9"],
+  idle: ["#4d8cff", "#7359ff", "#33ccff", "#9980ff"],
+};
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+class Orb {
+  constructor(canvas, sphere = .3) {
+    this.c = canvas; this.x = canvas.getContext("2d"); this.sphere = sphere;
+    this.t = 0; this.level = 0; this.target = 0; this.state = "idle";
+    this.pal = PALETTES.idle.map(hex); this.parts = []; this.acc = 0; this.last = performance.now();
+    requestAnimationFrame(this.frame.bind(this));
+  }
+  frame(now) {
+    const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt;
+    const k = this.target > this.level ? .45 : .1; this.level += (this.target - this.level) * k;
+    const goal = PALETTES[this.state].map(hex);
+    this.pal = this.pal.map((c, i) => c.map((v, j) => v + (goal[i][j] - v) * (1 - Math.exp(-dt * 5))));
+    const {c, x} = this, W = c.width, lv = this.level, cx = W / 2;
+    const spin = {listening: 1, processing: 3.2, preview: .45, idle: .6}[this.state];
+    const r = W * this.sphere * (1 + .16 * lv + .025 * Math.sin(this.t * 2.1));
+    x.clearRect(0, 0, W, W);
+    const avg = [0, 1, 2].map(j => this.pal.reduce((s, c) => s + c[j], 0) / 4);
+    // outer glow
+    const g = x.createRadialGradient(cx, cx, r * .9, cx, cx, W / 2);
+    g.addColorStop(0, `rgba(${avg},${.45 + .45 * lv})`); g.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, W, W);
+    // sphere
+    x.save(); x.beginPath(); x.arc(cx, cx, r, 0, 6.283); x.clip();
+    x.fillStyle = "#06040f"; x.fillRect(0, 0, W, W);
+    x.globalCompositeOperation = "lighter";
+    this.pal.forEach((col, i) => {
+      const a = this.t * spin * (.7 + .35 * i) * (i % 2 ? -1 : 1) + i * 1.7;
+      const off = r * (.48 + .14 * Math.sin(this.t * .9 + i));
+      const bx = cx + off * Math.cos(a), by = cx + off * Math.sin(a);
+      const bg = x.createRadialGradient(bx, by, 0, bx, by, r * .95);
+      bg.addColorStop(0, `rgba(${col},${.85 + .15 * lv})`); bg.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = bg; x.fillRect(0, 0, W, W);
+    });
+    const core = x.createRadialGradient(cx, cx, 0, cx, cx, r * .6);
+    core.addColorStop(0, `rgba(255,255,255,${.5 * lv})`); core.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = core; x.fillRect(0, 0, W, W);
+    x.globalCompositeOperation = "source-over";
+    const edge = x.createRadialGradient(cx, cx, r * .6, cx, cx, r);
+    edge.addColorStop(0, "rgba(0,0,0,0)"); edge.addColorStop(1, "rgba(0,0,0,.35)");
+    x.fillStyle = edge; x.fillRect(0, 0, W, W);
+    const sp = x.createRadialGradient(cx - r * .32, cx - r * .4, 0, cx - r * .32, cx - r * .4, r * .3);
+    sp.addColorStop(0, "rgba(255,255,255,.45)"); sp.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = sp; x.fillRect(0, 0, W, W);
+    x.restore();
+    x.lineWidth = Math.max(1, r * .05); x.strokeStyle = `rgba(${avg.map(v => v * .5 + 120)},.6)`;
+    x.beginPath(); x.arc(cx, cx, r * .975, 0, 6.283); x.stroke();
+    // particles
+    const swirl = {listening: 1, processing: 4, preview: .6, idle: .8}[this.state];
+    this.acc += dt * ({listening: 25, processing: 60, preview: 6, idle: 10}[this.state] + 260 * lv * (this.state === "listening"));
+    while (this.acc >= 1 && this.parts.length < 260) {
+      this.acc--;
+      const life = .6 + Math.random();
+      this.parts.push({a: Math.random() * 6.283, d: r * (.9 + Math.random() * .18),
+        vr: W * (.01 + .05 * Math.random() + lv * (.1 + .35 * Math.random())),
+        va: (.5 + Math.random() * .9) * swirl * (Math.random() < .25 ? -1 : 1), life, max: life, c: Math.random() * 4 | 0});
+    }
+    x.globalCompositeOperation = "lighter";
+    this.parts = this.parts.filter(p => {
+      p.d += p.vr * dt; p.a += p.va * dt * (W * .2) / Math.max(p.d, W * .1); p.life -= dt;
+      if (p.life <= 0 || p.d > W * .48) return false;
+      const f = Math.min(1, p.life / p.max * 2.2) * Math.min(1, (p.max - p.life) * 8);
+      const px = cx + Math.cos(p.a) * p.d, py = cx + Math.sin(p.a) * p.d, pr = W / 110;
+      const col = this.pal[p.c].map(v => v * .8 + 50);
+      const pg = x.createRadialGradient(px, py, 0, px, py, pr * 2);
+      pg.addColorStop(0, `rgba(${col},${.9 * f})`); pg.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = pg; x.fillRect(px - pr * 2, py - pr * 2, pr * 4, pr * 4);
+      return true;
+    });
+    x.globalCompositeOperation = "source-over";
+    requestAnimationFrame(this.frame.bind(this));
+  }
+}
+const big = new Orb(document.getElementById("orb"), .26);
+const mini = new Orb(document.getElementById("miniorb"), .2);
+big.state = "listening";
+
+// ---------- microphone level ----------
+let analyser, levelBuf;
+async function startMic() {
+  if (analyser) return true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const ac = new AudioContext(); const src = ac.createMediaStreamSource(stream);
+    analyser = ac.createAnalyser(); analyser.fftSize = 1024; src.connect(analyser);
+    levelBuf = new Float32Array(analyser.fftSize);
+    (function poll() {
+      analyser.getFloatTimeDomainData(levelBuf);
+      let s = 0; for (const v of levelBuf) s += v * v;
+      const lv = Math.min(1, Math.sqrt(s / levelBuf.length) * 9);
+      big.target = lv; mini.target = lv; requestAnimationFrame(poll);
+    })();
+    return true;
+  } catch (e) { return false; }
+}
+// Gentle "breathing" until the visitor enables the mic.
+(function idleBreath(t) { if (!analyser) { big.target = .18 + .14 * Math.sin(t / 700); requestAnimationFrame(idleBreath); } })(0);
+document.getElementById("orb").addEventListener("click", async () => {
+  const ok = await startMic();
+  document.getElementById("orbhint").textContent = ok ? "Listening to your voice. Try talking!" : "Microphone permission was blocked";
+});
+
+// ---------- try-it demo ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const body = document.getElementById("body"), bubble = document.getElementById("bubble"),
+      btxt = document.getElementById("btxt"), bhint = document.getElementById("bhint"), talk = document.getElementById("talk");
+let rec = null, state = "idle", finalText = "", interim = "", caret = null;
+if (!SR) document.getElementById("note").textContent = "Your browser has no speech recognition. Open this page in Chrome or Edge to try it. (The Windows app works offline with Whisper.)";
+
+function show() {
+  bubble.style.display = state === "idle" ? "none" : "flex";
+  mini.state = {listening: "listening", processing: "processing", preview: "preview"}[state] || "idle";
+  const text = (finalText + " " + interim).trim();
+  btxt.textContent = text || (state === "listening" ? "Listening…" : "Finishing…");
+  btxt.className = "txt" + (state === "preview" ? " final" : "");
+  bhint.textContent = state === "preview" ? "Enter or click: insert · Esc: discard" : "Speak now · Enter: insert · Esc: cancel";
+  talk.textContent = state === "listening" ? "⏹ Stop" : "🎙️ Start talking";
+}
+function start() {
+  if (!SR) return;
+  startMic();
+  caret = body.selectionStart ?? body.value.length;
+  finalText = ""; interim = ""; state = "listening"; show();
+  rec = new SR(); rec.lang = "en-US"; rec.interimResults = true; rec.continuous = true;
+  let silence;
+  rec.onresult = e => {
+    interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finalText = (finalText + " " + e.results[i][0].transcript).trim();
+      else interim += e.results[i][0].transcript;
+    }
+    show(); clearTimeout(silence); silence = setTimeout(stop, 2000);  // auto-stop after a pause, like the app
+  };
+  rec.onend = () => { if (state === "listening") { interim && (finalText = (finalText + " " + interim).trim()); interim = "";
+    state = finalText ? "preview" : "idle"; show(); } };
+  rec.start();
+}
+function stop() { if (rec && state === "listening") { state = "processing"; show(); rec.stop(); } }
+function commit() {
+  const text = (finalText + " " + interim).trim();
+  if (rec) try { rec.abort(); } catch (e) {}
+  state = "idle"; show();
+  if (!text) return;
+  const v = body.value; body.value = v.slice(0, caret) + text + " " + v.slice(caret);
+  body.focus(); body.selectionStart = body.selectionEnd = caret + text.length + 1;
+}
+function cancel() { if (rec) try { rec.abort(); } catch (e) {} state = "idle"; show(); }
+talk.onclick = () => state === "listening" ? stop() : start();
+document.getElementById("card").onclick = commit;
+addEventListener("keydown", e => {
+  if (e.ctrlKey && e.shiftKey && e.code === "Space") { e.preventDefault(); state === "listening" ? stop() : start(); }
+  else if (state !== "idle" && e.key === "Enter") { e.preventDefault(); commit(); }
+  else if (state !== "idle" && e.key === "Escape") { e.preventDefault(); cancel(); }
+});
+</script>
+</body>
+</html>
