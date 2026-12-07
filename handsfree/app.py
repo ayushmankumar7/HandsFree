@@ -17,6 +17,7 @@ import pystray
 
 from . import __version__, config, gpu, orb, winapi
 from .audio import Recorder
+from .dictation import Dictation, apply_commands
 from .engine import Engine
 from .overlay import Overlay
 
@@ -168,10 +169,11 @@ class App:
         self._unhook_keys()
         self._hook("enter", self._enter)
         self._hook("esc", self.cancel)
+        self.dictation = Dictation(self.engine)
         self._show()
         self._tick()
         if self.cfg.get("show_live_preview", True):
-            threading.Thread(target=self._live_worker, args=(self.session,), daemon=True).start()
+            threading.Thread(target=self._live_worker, args=(self.session, self.dictation), daemon=True).start()
 
     def stop(self):
         if self.state != LISTENING:
@@ -191,20 +193,24 @@ class App:
             self._reset()
             return
         session, audio, heard = self.session, self._audio, self._heard
-        threading.Thread(target=self._final_worker, args=(session, audio, heard), daemon=True).start()
+        threading.Thread(target=self._final_worker, args=(session, self.dictation, audio, heard), daemon=True).start()
 
-    def _final_worker(self, session, audio, heard):
+    def _final_worker(self, session, dictation, audio, heard):
+        t0 = time.monotonic()
         try:
-            text = self.engine.transcribe(audio, final=True) if heard else ""
+            text = dictation.final(audio) if heard else ""
         except Exception:
             log.exception("Transcription failed")
             text = ""
+        # Stats only; the words themselves are never logged.
+        log.info("Dictation: %.1fs audio, %d words, %d chunks, finished in %.2fs",
+                 len(audio) / 16000, len(text.split()), dictation.chunks + 1, time.monotonic() - t0)
         self.call(self._on_final, session, text)
 
     def _on_final(self, session, text):
         if session != self.session or self.state != PROCESSING:
             return
-        self.text = self._join(self.prefix, text)
+        self.text = apply_commands(self._join(self.prefix, text))
         if not self.text:
             self.flash("info", "Didn't catch that. Try again.", 1800)
             self._reset(keep_overlay=True)
@@ -258,7 +264,7 @@ class App:
         self._set_state(IDLE)
 
     # ---- live preview ------------------------------------------------------
-    def _live_worker(self, session):
+    def _live_worker(self, session, dictation):
         last_len = 0
         while session == self.session and self.state == LISTENING:
             time.sleep(0.35)
@@ -269,7 +275,7 @@ class App:
                 continue
             last_len = len(audio)
             try:
-                partial = self.engine.transcribe(audio, final=False)
+                partial = dictation.preview(audio)
             except Exception:
                 log.exception("Live transcription failed")
                 return
@@ -277,7 +283,7 @@ class App:
 
     def _on_partial(self, session, partial):
         if session == self.session and self.state == LISTENING:
-            self.text = self._join(self.prefix, partial)
+            self.text = apply_commands(self._join(self.prefix, partial))
             self._show()
 
     def _tick(self):
@@ -285,7 +291,12 @@ class App:
         if self.state != LISTENING:
             return
         self.overlay.set_level(self.recorder.level)
-        silence = self.cfg.get("auto_stop_silence_seconds", 2.0)
+        silence = self.cfg.get("auto_stop_silence_seconds", 3.5)
+        if silence:
+            # The longer you've been talking, the longer a pause is allowed, so
+            # thinking mid-paragraph doesn't end the dictation.
+            longest = max(silence, self.cfg.get("auto_stop_max_seconds", 6.0))
+            silence = min(longest, silence + self.recorder.seconds_talking() / 15)
         if self.recorder.heard_voice:
             if silence and self.recorder.seconds_since_voice() > silence and not self._hotkey_down:
                 self.stop()
@@ -295,7 +306,7 @@ class App:
             self.flash("info", "Didn't hear anything. Check your microphone.", 2000)
             self._reset(keep_overlay=True)
             return
-        if self.recorder.duration() > self.cfg.get("max_recording_seconds", 180):
+        if self.recorder.duration() > self.cfg.get("max_recording_seconds", 600):
             self.stop()
             return
         self.root.after(50, self._tick)

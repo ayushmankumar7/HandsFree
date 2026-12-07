@@ -234,7 +234,11 @@ class Overlay:
 
         pad_x, pad_y = int(16 * s), int(12 * s)
         max_w = int(440 * s)
+        if len(text) > 160:
+            max_w = int(520 * s)  # wider bubble for long dictation
         lines = _wrap(text, self.font, max_w)
+        if len(lines) > 7:  # keep the bubble compact: show the latest lines
+            lines = ["… " + lines[-7].lstrip()] + lines[-6:]
         asc, desc = self.font.getmetrics()
         line_h = int((asc + desc) * 1.12)
         text_w = max([self.font.getlength(l) for l in lines] + [int(150 * s)])

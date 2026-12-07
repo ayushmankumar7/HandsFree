@@ -26,14 +26,13 @@ clip = np.concatenate([np.zeros(12000, np.float32), clip])
 
 
 class FakeMic(Recorder):
-    def start(self):
-        self._chunks, self.level, self.last_voice_at, self._noise = [], 0.0, None, None
-        self.started_at = time.monotonic()
-        self._run = True
+    """Plays the WAV file in real time through the real detection code."""
+    def _open_stream(self):
+        self._feeding = True
 
         def feed():
             i = 0
-            while self._run:
+            while self._feeding:
                 blk = clip[i:i + 800] if i < len(clip) else np.random.randn(800).astype(np.float32) * 0.002
                 blk = np.pad(blk, (0, 800 - len(blk)))
                 self._callback(blk[:, None], 800, None, None)
@@ -41,9 +40,8 @@ class FakeMic(Recorder):
                 time.sleep(0.05)
         threading.Thread(target=feed, daemon=True).start()
 
-    def stop(self):
-        self._run = False
-        return self.audio()
+    def _close_stream(self):
+        self._feeding = False
 
 
 def press(keys):  # from another process, like a real keypress

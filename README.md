@@ -41,7 +41,8 @@ all of Windows**:
 | 🔮 **A living orb** | A Siri-style glass orb follows your cursor. It swells and throws off sparks as you talk, turns amber while thinking and teal when ready. |
 | 🔒 **Private by design** | Whisper runs locally. No account, no cloud, no telemetry. Your voice never leaves your PC. |
 | ⚡ **Instant on a GPU** | About 60 ms to transcribe 8 s of speech on an RTX card. A CPU works too. |
-| 🙌 **Truly hands-free** | It stops by itself when you pause. Turn on auto-insert and you never touch the keyboard. |
+| 📝 **Whole paragraphs** | Dictate for up to 10 minutes. Pausing to think is fine, and saying *"new paragraph"* or *"new line"* adds real line breaks. |
+| 🙌 **Truly hands-free** | It stops by itself when you're done. Turn on auto-insert and you never touch the keyboard. |
 | 🌍 **99 languages** | Switch to a multilingual model for Hindi, Spanish, German, Japanese and more, with auto-detect. |
 
 ## 🎬 How it looks
@@ -104,11 +105,12 @@ Click into any text box, then:
 
 | Action | What happens |
 |---|---|
-| **Tap** <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Start listening. It stops by itself after a ~2 s pause. |
+| **Tap** <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Start listening. It stops by itself when you finish (a pause of 3.5 s, growing to 6 s as you keep talking). |
 | **Hold** <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Push-to-talk: it listens while the keys are held down. |
 | <kbd>Enter</kbd> or **click the bubble** | Type the text where your cursor was. |
 | <kbd>Esc</kbd> or **×** | Throw it away. |
 | Hotkey again while the bubble shows | Keep talking: new words are added to the end. |
+| Say *"new paragraph"* / *"new line"* | Inserts a blank line / a line break. |
 
 **No keyboard at all?** Tray icon → **"Insert as soon as I stop talking"**. Then you talk, pause, and it's typed.
 
@@ -123,7 +125,9 @@ Tray icon → **Open settings** (`%APPDATA%\HandsFree\config.json`). Restart Han
 | `model` | `"auto"` | `small.en` on a GPU, `base.en` on the CPU. Try `"large-v3-turbo"` for the best accuracy. |
 | `language` | `"en"` | Use a multilingual model (`"small"`, `"large-v3-turbo"`) with `null` to auto-detect, or a code such as `"hi"`. |
 | `vocabulary_hint` | `""` | Names and jargon to spell right, e.g. `"Priya, Kubernetes, PyTorch"`. |
-| `auto_stop_silence_seconds` | `2.0` | The pause that ends dictation. `0` = stop only by hotkey. |
+| `auto_stop_silence_seconds` | `3.5` | The pause that ends dictation. `0` = stop only by hotkey. |
+| `auto_stop_max_seconds` | `6.0` | The allowed pause grows towards this the longer you talk, so you can think mid-paragraph. |
+| `max_recording_seconds` | `600` | Longest single dictation (10 minutes). |
 | `insert_method` | `"paste"` | `"paste"` (most compatible; your clipboard is restored) or `"type"` (keystrokes, for apps that block paste). |
 | `device` | `"auto"` | `"cuda"`, `"cpu"` or `"auto"` (GPU if available, else CPU). |
 | `microphone` | `null` | The system default, or a device name or index. |
@@ -133,8 +137,10 @@ Tray icon → **Open settings** (`%APPDATA%\HandsFree\config.json`). Restart Han
 ```mermaid
 flowchart LR
     A[🎙️ Hotkey] --> B[Mic capture<br/>16 kHz]
-    B --> C{Voice activity<br/>+ silence detection}
-    C -- every 350 ms --> D[Whisper<br/>fast pass]
+    B --> C{Silero VAD<br/>speech detection}
+    C -- every 350 ms --> D[Whisper<br/>fast pass on the<br/>newest audio]
+    C -- every ~20 s, at a pause --> K[🔒 Lock in a chunk<br/>accurate pass]
+    K --> D
     D --> E[👻 Faded live text<br/>+ 🔮 orb]
     C -- pause / hotkey --> F[Whisper<br/>accurate pass + VAD]
     F --> G[Preview]
@@ -153,6 +159,10 @@ flowchart LR
 - **Placement:** the overlay goes under the text caret (`GetGUIThreadInfo`), or next to the mouse in apps that
   don't report a caret.
 - **Typing:** clipboard + <kbd>Ctrl</kbd>+<kbd>V</kbd> into the window that was focused when you started. Your clipboard is restored afterwards.
+- **Long dictation:** speech is detected with Silero VAD, not loudness, so quiet voices and thinking pauses
+  don't end a dictation. Every ~20 s the oldest audio is cut at the quietest moment, transcribed once with full
+  accuracy and locked in. The live preview and the final pass only handle the newest audio, with the earlier
+  text as context, so a 10-minute dictation finishes as fast as a 10-second one.
 - **Accuracy:** a quick greedy pass for the live preview, then beam search with voice-activity filtering for
   the final text. Hallucinations on silence ("Thank you.") are filtered out.
 
@@ -170,7 +180,8 @@ handsfree/
   orb.py               CPU fallback orb (numpy) and shared palettes
   engine.py            Whisper loading (GPU → CPU fallback) and transcription
   gpu.py               on-demand download of NVIDIA libraries for the installer build
-  audio.py             microphone capture and silence detection
+  audio.py             microphone capture and Silero VAD speech detection
+  dictation.py         chunked long-form transcription, "new paragraph" commands
   winapi.py            Win32 helpers: caret, focus, autostart
 docs/                  landing page (GitHub Pages) and assets
 tools/                 make_brand.py (logo/banner) · record_demo.py (demo GIF) · export_shaders.py (GLSL → WebGL)

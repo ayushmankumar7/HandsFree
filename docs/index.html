@@ -136,7 +136,7 @@
       <div class="feat"><div class="ic">🔒</div><h3>Private by design</h3><p>Whisper runs on your machine. Your voice never leaves your PC, and there's no account.</p></div>
       <div class="feat"><div class="ic">⚡</div><h3>Instant on a GPU</h3><p>About 60 ms to transcribe 8 seconds of speech on an RTX card. It also runs on the CPU.</p></div>
       <div class="feat"><div class="ic">👻</div><h3>Preview before typing</h3><p>Faded live text shows exactly what will be typed. Enter to accept, Esc to discard.</p></div>
-      <div class="feat"><div class="ic">🙌</div><h3>Truly hands-free</h3><p>Stops by itself when you pause. Turn on auto-insert and you never touch the keyboard.</p></div>
+      <div class="feat"><div class="ic">📝</div><h3>Whole paragraphs</h3><p>Talk for up to 10 minutes and pause to think freely. Say "new paragraph" for line breaks. Auto-insert means no keyboard at all.</p></div>
       <div class="feat"><div class="ic">🌍</div><h3>99 languages</h3><p>Switch to a multilingual model for Hindi, Spanish, German and more, with auto-detect.</p></div>
     </div>
   </section>
@@ -396,15 +396,17 @@ function start() {
       if (e.results[i].isFinal) finalText = (finalText + " " + e.results[i][0].transcript).trim();
       else interim += e.results[i][0].transcript;
     }
-    show(); clearTimeout(silence); silence = setTimeout(stop, 2000);  // auto-stop after a pause, like the app
+    show(); clearTimeout(silence); silence = setTimeout(stop, 3500);  // auto-stop after a pause, like the app
   };
   rec.onend = () => { if (state === "listening") { interim && (finalText = (finalText + " " + interim).trim()); interim = "";
     state = finalText ? "preview" : "idle"; show(); } };
   rec.start();
 }
 function stop() { if (rec && state === "listening") { state = "processing"; show(); rec.stop(); } }
+const commands = t => t.replace(/[\s,]*\bnew paragraph\b[\s,.;:!?]*/gi, "\n\n").replace(/[\s,]*\bnew line\b[\s,.;:!?]*/gi, "\n")
+  .replace(/\n([a-z])/g, (m, c) => "\n" + c.toUpperCase()).trim();
 function commit() {
-  const text = (finalText + " " + interim).trim();
+  const text = commands((finalText + " " + interim).trim());
   if (rec) try { rec.abort(); } catch (e) {}
   state = "idle"; show();
   if (!text) return;

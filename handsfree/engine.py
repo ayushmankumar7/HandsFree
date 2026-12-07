@@ -101,7 +101,7 @@ class Engine:
                 self.error = str(e)
             self.ready.set()
 
-    def transcribe(self, audio, final):
+    def transcribe(self, audio, final, prompt=""):
         if self.model is None or len(audio) < 16000 * 0.3:
             return ""
         language = self.cfg.get("language") or None
@@ -115,7 +115,8 @@ class Engine:
                 vad_filter=final,
                 condition_on_previous_text=False,
                 without_timestamps=True,
-                initial_prompt=self.cfg.get("vocabulary_hint") or None,
+                # Vocabulary hint plus the previous chunk's text, for continuity.
+                initial_prompt=" ".join(p for p in (self.cfg.get("vocabulary_hint"), prompt) if p) or None,
             )
             parts = []
             for s in segments:
