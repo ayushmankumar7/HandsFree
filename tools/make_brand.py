@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from handsfree.orb import still  # noqa: E402
+from handsfree.orb_gl import still  # noqa: E402  (GPU shader orb)
 
 OUT = os.path.join(ROOT, "docs", "assets")
 FONTS = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
@@ -42,17 +42,17 @@ def background(w, h, seed=3):
 
 
 def logo():
-    im = still("listening", size=512, level=0.3, frames=120, crop=0.9)
+    im = still("listening", size=512, level=0.35, t=2.5, crop=0.86)
     im.save(os.path.join(OUT, "logo.png"))
     im.resize((128, 128), Image.LANCZOS).save(os.path.join(OUT, "logo-128.png"))
-    icon = still("listening", size=256, level=0.15, frames=60, crop=0.5)
+    icon = still("listening", size=256, level=0.15, t=1.5, crop=0.62)
     icon.save(os.path.join(OUT, "handsfree.ico"), sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
 
 def banner():
     W, H = 1280, 640
     img = background(W, H).convert("RGBA")
-    orb = still("listening", size=640, level=0.5, frames=150, crop=0.97)
+    orb = still("listening", size=640, level=0.55, t=2.5, crop=0.97)
     img.alpha_composite(orb, (-40, 0))
 
     d = ImageDraw.Draw(img, "RGBA")

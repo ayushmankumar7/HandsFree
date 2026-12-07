@@ -33,7 +33,11 @@ def orb_icon(state):
     """Tray icon: a small still of the orb, tinted by state."""
     if state not in _ICON_CACHE:
         look = {IDLE: "info", LISTENING: "listening", PROCESSING: "processing", PREVIEW: "preview"}[state]
-        _ICON_CACHE[state] = orb.still(look, size=64, level=0.15, frames=40, crop=0.5)
+        try:
+            from . import orb_gl
+            _ICON_CACHE[state] = orb_gl.still(look, size=64, level=0.15, t=1.0, crop=0.62, scale=1.0)
+        except Exception:
+            _ICON_CACHE[state] = orb.still(look, size=64, level=0.15, frames=40, crop=0.5)
     return _ICON_CACHE[state]
 
 

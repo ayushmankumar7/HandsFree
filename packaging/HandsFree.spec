@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_all
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 datas, binaries, hidden = [], [], ["pystray._win32", "PIL._tkinter_finder"]
-for pkg in ("faster_whisper", "ctranslate2", "onnxruntime", "_sounddevice_data", "tokenizers"):
+for pkg in ("faster_whisper", "ctranslate2", "onnxruntime", "_sounddevice_data", "tokenizers", "moderngl", "glcontext"):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hidden += h
 

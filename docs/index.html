@@ -155,6 +155,7 @@
     <a href="https://github.com/SYSTRAN/faster-whisper">faster-whisper</a></footer>
 </main>
 
+<script src="orb-shaders.js"></script>
 <script>
 // ---------- background stars ----------
 (() => {
@@ -259,8 +260,86 @@ class Orb {
     requestAnimationFrame(this.frame.bind(this));
   }
 }
-const big = new Orb(document.getElementById("orb"), .26);
-const mini = new Orb(document.getElementById("miniorb"), .2);
+
+// ---------- GPU orb: the exact shaders the desktop app uses (see orb-shaders.js) ----------
+class GLOrb {
+  constructor(canvas, radius) {
+    const gl = canvas.getContext("webgl", {premultipliedAlpha: true, alpha: true, antialias: false});
+    if (!gl || !window.ORB) throw new Error("WebGL unavailable");
+    this.gl = gl; this.c = canvas; this.radius = radius;
+    const S = window.ORB.shaders;
+    const prog = (vs, fs) => {
+      const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+        gl.attachShader(p, sh);
+      }
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      return p;
+    };
+    this.orb = prog(S.orbVS, S.orbFS); this.spark = prog(S.sparkVS, S.sparkFS);
+    this.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const N = window.ORB.sparks, seeds = new Float32Array(N * 5); let seed = 11;
+    for (let i = 0; i < seeds.length; i++) seeds[i] = (seed = (seed * 16807) % 2147483647) / 2147483647;
+    this.n = N; this.sbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.sbuf);
+    gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.t = 0; this.spinT = 0; this.flowT = 0; this.level = 0; this.target = 0; this.state = "idle";
+    this.pal = null; this.mot = null;  // taken from the state on the first frame
+    this.last = performance.now(); requestAnimationFrame(this.frame.bind(this));
+  }
+  key() { return this.state === "idle" ? "info" : this.state; }
+  goalPal() { return window.ORB.palettes[this.key()].map(c => c.slice()); }
+  goalMot() { return window.ORB.motion[this.key()]; }
+  set(p, name, v) {
+    const gl = this.gl, loc = gl.getUniformLocation(p, name); if (!loc) return;
+    if (typeof v === "number") gl.uniform1f(loc, v); else if (v.length === 2) gl.uniform2fv(loc, v); else gl.uniform3fv(loc, v);
+  }
+  frame(now) {
+    const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
+    this.level += (this.target - this.level) * (this.target > this.level ? .45 : .1);
+    const e = 1 - Math.exp(-dt * 5), gp = this.goalPal(), gm = this.goalMot();
+    if (!this.pal) { this.pal = gp.map(c => c.slice()); this.mot = gm.slice(); }
+    this.pal = this.pal.map((c, i) => c.map((v, j) => v + (gp[i][j] - v) * e));
+    this.mot = this.mot.map((v, i) => v + (gm[i] - v) * e);
+    const [spin, flow, swirl, spread, spreadLv, amount, amountLv] = this.mot, lv = this.level;
+    this.t += dt; this.spinT += dt * spin * (1 + .8 * lv); this.flowT += dt * flow * (1 + 1.5 * lv);
+    const gl = this.gl, W = this.c.width;
+    gl.viewport(0, 0, W, W); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    const common = {uTime: this.t, uLevel: lv, uRadius: this.radius, uSpinT: this.spinT,
+      uC0: this.pal[0], uC1: this.pal[1], uC2: this.pal[2], uC3: this.pal[3]};
+    gl.useProgram(this.orb);
+    for (const [k, v] of Object.entries({...common, uRes: [W, W], uFlowT: this.flowT})) this.set(this.orb, k, v);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    const ap = gl.getAttribLocation(this.orb, "aPos");
+    gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disableVertexAttribArray(ap);
+    gl.useProgram(this.spark);
+    for (const [k, v] of Object.entries({...common, uSwirl: swirl, uSpread: spread + spreadLv * lv,
+      uAmount: amount + amountLv * lv, uScale: Math.max(1, W / 140 * .55)})) this.set(this.spark, k, v);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sbuf);
+    const as = gl.getAttribLocation(this.spark, "aSeed"), ac = gl.getAttribLocation(this.spark, "aCol");
+    gl.enableVertexAttribArray(as); gl.vertexAttribPointer(as, 4, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(ac); gl.vertexAttribPointer(ac, 1, gl.FLOAT, false, 20, 16);
+    gl.drawArrays(gl.POINTS, 0, this.n);
+    gl.disableVertexAttribArray(as); gl.disableVertexAttribArray(ac);
+    requestAnimationFrame(this.frame.bind(this));
+  }
+}
+function makeOrb(id, glRadius, cssRadius) {
+  const canvas = document.getElementById(id);
+  try { return new GLOrb(canvas, glRadius); }
+  catch (e) {  // no WebGL: swap in a fresh canvas and use the 2D renderer
+    console.warn("WebGL orb unavailable, using 2D:", e);
+    const fresh = canvas.cloneNode(true); canvas.replaceWith(fresh);
+    return new Orb(fresh, cssRadius);
+  }
+}
+const big = makeOrb("orb", .30, .26);
+const mini = makeOrb("miniorb", .36, .2);
 big.state = "listening";
 
 // ---------- microphone level ----------
@@ -283,7 +362,7 @@ async function startMic() {
 }
 // Gentle "breathing" until the visitor enables the mic.
 (function idleBreath(t) { if (!analyser) { big.target = .18 + .14 * Math.sin(t / 700); requestAnimationFrame(idleBreath); } })(0);
-document.getElementById("orb").addEventListener("click", async () => {
+document.querySelector("#orb").addEventListener("click", async () => {
   const ok = await startMic();
   document.getElementById("orbhint").textContent = ok ? "Listening to your voice. Try talking!" : "Microphone permission was blocked";
 });

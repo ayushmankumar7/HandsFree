@@ -7,6 +7,7 @@ blend smoothly over whatever is behind them. It never takes keyboard focus
 from the app you're typing in."""
 import ctypes
 import ctypes.wintypes as wt
+import logging
 import os
 import time
 import tkinter as tk
@@ -16,6 +17,26 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from . import winapi
 from .orb import Orb
+
+log = logging.getLogger(__name__)
+try:
+    ctypes.windll.winmm.timeBeginPeriod(1)  # 1 ms timer resolution for smooth frame pacing
+except Exception:
+    pass
+_dwm_flush = getattr(ctypes.windll.dwmapi, "DwmFlush", None)
+
+
+def make_orb(size, scale):
+    """GPU shader orb when OpenGL is available, otherwise the numpy one."""
+    try:
+        from .orb_gl import GLOrb
+        orb = GLOrb(size, scale)
+        orb.render(1 / 60, 0.0)
+        log.info("Orb: GPU shaders (%s)", orb.ctx.info.get("GL_RENDERER", "OpenGL"))
+        return orb
+    except Exception as e:
+        log.warning("Orb: OpenGL unavailable (%s); using CPU renderer", e)
+        return Orb(size)
 
 TEXT_LIVE = (150, 153, 166)   # faded: still listening
 TEXT_FINAL = (214, 216, 224)  # final, still ghosted until inserted
@@ -152,8 +173,8 @@ class Overlay:
 
         self.font = _font(["segoeui.ttf", "arial.ttf"], int(15 * s))
         self.hint_font = _font(["segoeui.ttf", "arial.ttf"], int(11 * s))
-        self.orb_size = int(124 * s)
-        self.orb = Orb(self.orb_size)
+        self.orb_size = int(140 * s)
+        self.orb = make_orb(self.orb_size, s)
         self.visible = False
         self.anchor = (0, 0)
         self.level = 0.0
@@ -308,7 +329,13 @@ class Overlay:
         np.minimum(frame[..., :3], frame[..., 3:4], out=frame[..., :3])  # keep premultiplied valid
         bgra = (frame * 255 + 0.5).astype(np.uint8)
         self.surface.present(np.ascontiguousarray(bgra), *self._position, self.alpha)
-        self._job = self.root.after(15, self._frame)
+        # Wait for the next display refresh (vsync) so motion is perfectly even.
+        if _dwm_flush:
+            try:
+                _dwm_flush()
+            except Exception:
+                pass
+        self._job = self.root.after(1 if _dwm_flush else 15, self._frame)
 
     # ---- interaction -------------------------------------------------------
     def _clicked(self, e):

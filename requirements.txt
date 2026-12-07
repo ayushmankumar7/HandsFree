@@ -4,3 +4,4 @@ numpy
 keyboard>=0.13.5
 pystray>=0.19.5
 pillow
+moderngl>=5.8

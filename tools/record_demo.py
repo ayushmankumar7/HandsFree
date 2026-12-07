@@ -67,7 +67,7 @@ def capture():
     while True:
         recording.wait()
         frames.append(grab())
-        time.sleep(1 / 15)
+        time.sleep(1 / 25)
 
 
 def driver():
@@ -97,5 +97,5 @@ app.run()
 # Build the GIF (downscaled, shared palette keeps it small).
 small = [f.convert("RGB").resize(((W - 9) * 3 // 4, H * 3 // 4), Image.LANCZOS) for f in frames]
 small[0].save(os.path.join(out_dir, "demo.gif"), save_all=True, append_images=small[1:],
-              duration=int(1000 / 15), loop=0, optimize=True)
+              duration=int(1000 / 25), loop=0, optimize=True)
 print(f"{len(frames)} frames; text in target after insert will be in {result}")

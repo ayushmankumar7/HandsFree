@@ -1,6 +1,6 @@
 ; Inno Setup script: builds dist/HandsFree-Setup-<version>.exe
 ; Per-user install (no admin prompt), Start menu entry, optional autostart.
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 
 [Setup]
 AppId={{8C6B1E7A-4F3D-4B7E-9A51-6A1F2D9C0E11}

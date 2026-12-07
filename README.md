@@ -142,9 +142,14 @@ flowchart LR
     G -- Esc --> I[🗑️ Discarded]
 ```
 
+- **The orb:** real GPU shaders (OpenGL via [moderngl](https://github.com/moderngl/moderngl)). A fragment shader
+  draws the glass sphere: flowing simplex-noise colour, three silk light ribbons, edge light, a specular highlight
+  and a pulse ring when you speak. Hundreds of point-sprite sparks follow spiral paths computed in the vertex
+  shader. It takes about 0.2 ms per frame and is synced to your display's refresh rate. If OpenGL isn't
+  available, a CPU renderer takes over. The [website](https://ayushmankumar7.github.io/HandsFree/) runs the
+  *same* shaders through WebGL.
 - **Overlay:** a per-pixel-alpha *layered window* that never takes focus, so the app you're typing in keeps
-  its cursor. The orb is rendered with numpy at 60 fps (about 3 ms per frame) and composited with
-  `UpdateLayeredWindow`.
+  its cursor. Each frame is composited with `UpdateLayeredWindow`.
 - **Placement:** the overlay goes under the text caret (`GetGUIThreadInfo`), or next to the mouse in apps that
   don't report a caret.
 - **Typing:** clipboard + <kbd>Ctrl</kbd>+<kbd>V</kbd> into the window that was focused when you started. Your clipboard is restored afterwards.
@@ -161,13 +166,14 @@ packaging/             PyInstaller spec, Inno Setup script, build_release.bat
 handsfree/
   app.py               state machine, hotkeys, tray, typing into apps
   overlay.py           layered-window bubble with faded text
-  orb.py               the animated orb and its particles (numpy)
+  orb_gl.py            the orb: GLSL shaders for sphere, ribbons, glow and sparks
+  orb.py               CPU fallback orb (numpy) and shared palettes
   engine.py            Whisper loading (GPU → CPU fallback) and transcription
   gpu.py               on-demand download of NVIDIA libraries for the installer build
   audio.py             microphone capture and silence detection
   winapi.py            Win32 helpers: caret, focus, autostart
 docs/                  landing page (GitHub Pages) and assets
-tools/                 make_brand.py (logo/banner) · record_demo.py (demo GIF)
+tools/                 make_brand.py (logo/banner) · record_demo.py (demo GIF) · export_shaders.py (GLSL → WebGL)
 ```
 </details>
 
